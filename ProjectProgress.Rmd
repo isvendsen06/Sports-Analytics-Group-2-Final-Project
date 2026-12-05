@@ -46,7 +46,6 @@ head(match_data)
 ```
 
 
-
 ```{r}
 # Convert player heights into inches
 player_data <- player_data %>%
@@ -69,6 +68,7 @@ head(team_height)
 ```
 
 ```{r}
+#Calculate Win Percentages
 team_records <- match_data %>%
   filter(grepl("^[WL] ", Result)) %>%
   group_by(Season, Team) %>%
@@ -84,6 +84,7 @@ head(team_records)
 ```
 
 ```{r}
+#Combine into one dataset
 volleyball_data <- team_height %>%
   inner_join(team_records, by = c("Season", "Team"))
 
@@ -100,10 +101,12 @@ colSums(is.na(volleyball_data))
 
 
 ```{r}
+
 volleyball_data %>%
   filter(Wins == 0 | Games == 0) %>%
   select(Season, Team, Wins, Losses, Games, Win_Pct)
 
+#look for the number of games played
 volleyball_data %>%
   group_by(Season) %>%
   summarise(
@@ -113,6 +116,7 @@ volleyball_data %>%
     Maximum_Games = max(Games, na.rm = TRUE)
   )
 
+#clean the volleyball data
 volleyball_clean <- volleyball_data %>%
   filter(Games >= 10)
 
@@ -130,6 +134,7 @@ volleyball_clean %>%
 ```
 
 ```{r}
+#Create the stats that will be in the table. 
 summary_stats <- tibble(
   Variable = c(
     "Average team height (inches)",
@@ -166,7 +171,7 @@ summary_stats <- tibble(
 
 
 library(gt)
-
+#create summary statistics table
 volleyball_table <- summary_stats %>%
   gt() %>%
 
@@ -227,25 +232,25 @@ volleyball_table
 ```
 
 ```{r}
+# Calculate correlation
+correlation <- cor(volleyball_clean$Avg_Height,
+                   volleyball_clean$Win_Pct)
 
-# Scatterplot: Average Team Height vs. Win Percentage
-
+# Scatterplot with correlation coefficient
 ggplot(volleyball_clean, aes(x = Avg_Height, y = Win_Pct)) +
   geom_point(alpha = 0.5, color = "steelblue") +
-  geom_smooth(method = "lm", se = TRUE, color = "darkorange") +
+  geom_smooth(method = "lm", color = "darkorange") +
+  annotate("text",
+           x = Inf, y = Inf,
+           label = paste("Correlation =", round(correlation, 3)),
+           hjust = 1.1, vjust = 2,
+           size = 5) +
   labs(
     title = "Average Team Height vs. Win Percentage",
-    subtitle = "NCAA Division I Women's Volleyball (2020–2024)",
     x = "Average Team Height (inches)",
     y = "Win Percentage"
   ) +
   scale_y_continuous(labels = scales::percent) +
   theme_minimal()
-
-```
-
-```{r}
-
-cor(volleyball_clean$Avg_Height, volleyball_clean$Win_Pct)
 
 ```
