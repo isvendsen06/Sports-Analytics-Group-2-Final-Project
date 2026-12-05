@@ -1,0 +1,251 @@
+---
+title: "Project Update"
+author: "Isabelle Svendsen"
+date: "2026-11-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+```{r}
+library(tidyverse)
+
+years <- 2020:2024
+
+# Import player-season statistics
+player_data <- map_dfr(years, function(y) {
+  url <- paste0(
+    "https://media.githubusercontent.com/media/JeffreyRStevens/ncaavolleyballr/refs/heads/main/data-csv/wvb_playerseason_div1_",
+    y, ".csv"
+  )
+  read_csv(url, show_col_types = FALSE)
+})
+
+# Import team-match statistics
+match_data <- map_dfr(years, function(y) {
+  url <- paste0(
+    "https://media.githubusercontent.com/media/JeffreyRStevens/ncaavolleyballr/refs/heads/main/data-csv/wvb_teammatch_div1_",
+    y, ".csv"
+  )
+  read_csv(url, show_col_types = FALSE)
+})
+
+# Inspect the datasets
+dim(player_data)
+dim(match_data)
+
+names(player_data)
+names(match_data)
+
+head(player_data)
+head(match_data)
+
+```
+
+
+
+```{r}
+# Convert player heights into inches
+player_data <- player_data %>%
+  mutate(
+    Height_Inches = as.numeric(sub("-.*", "", Ht)) * 12 +
+      as.numeric(sub(".*-", "", Ht))
+  )
+
+# Calculate average height for each team and season
+team_height <- player_data %>%
+  filter(!is.na(Height_Inches)) %>%
+  group_by(Season, Team) %>%
+  summarise(
+    Avg_Height = mean(Height_Inches),
+    Players = n(),
+    .groups = "drop"
+  )
+
+head(team_height)
+```
+
+```{r}
+team_records <- match_data %>%
+  filter(grepl("^[WL] ", Result)) %>%
+  group_by(Season, Team) %>%
+  summarise(
+    Wins = sum(grepl("^W ", Result)),
+    Losses = sum(grepl("^L ", Result)),
+    Games = Wins + Losses,
+    Win_Pct = Wins / Games,
+    .groups = "drop"
+  )
+
+head(team_records)
+```
+
+```{r}
+volleyball_data <- team_height %>%
+  inner_join(team_records, by = c("Season", "Team"))
+
+# View final dataset
+head(volleyball_data)
+
+# Check the number of observations
+nrow(volleyball_data)
+
+# Check missing values
+colSums(is.na(volleyball_data))
+
+```
+
+
+```{r}
+volleyball_data %>%
+  filter(Wins == 0 | Games == 0) %>%
+  select(Season, Team, Wins, Losses, Games, Win_Pct)
+
+volleyball_data %>%
+  group_by(Season) %>%
+  summarise(
+    Teams = n(),
+    Average_Games = mean(Games, na.rm = TRUE),
+    Minimum_Games = min(Games, na.rm = TRUE),
+    Maximum_Games = max(Games, na.rm = TRUE)
+  )
+
+volleyball_clean <- volleyball_data %>%
+  filter(Games >= 10)
+
+nrow(volleyball_data)
+nrow(volleyball_clean)
+
+volleyball_clean %>%
+  group_by(Season) %>%
+  summarise(
+    Teams = n(),
+    Average_Games = mean(Games),
+    Minimum_Games = min(Games),
+    Maximum_Games = max(Games)
+  )
+```
+
+```{r}
+summary_stats <- tibble(
+  Variable = c(
+    "Average team height (inches)",
+    "Win percentage",
+    "Wins",
+    "Losses"
+  ),
+  Mean = c(
+    mean(volleyball_clean$Avg_Height, na.rm = TRUE),
+    mean(volleyball_clean$Win_Pct, na.rm = TRUE),
+    mean(volleyball_clean$Wins, na.rm = TRUE),
+    mean(volleyball_clean$Losses, na.rm = TRUE)
+  ),
+  SD = c(
+    sd(volleyball_clean$Avg_Height, na.rm = TRUE),
+    sd(volleyball_clean$Win_Pct, na.rm = TRUE),
+    sd(volleyball_clean$Wins, na.rm = TRUE),
+    sd(volleyball_clean$Losses, na.rm = TRUE)
+  ),
+  Min = c(
+    min(volleyball_clean$Avg_Height, na.rm = TRUE),
+    min(volleyball_clean$Win_Pct, na.rm = TRUE),
+    min(volleyball_clean$Wins, na.rm = TRUE),
+    min(volleyball_clean$Losses, na.rm = TRUE)
+  ),
+  Max = c(
+    max(volleyball_clean$Avg_Height, na.rm = TRUE),
+    max(volleyball_clean$Win_Pct, na.rm = TRUE),
+    max(volleyball_clean$Wins, na.rm = TRUE),
+    max(volleyball_clean$Losses, na.rm = TRUE)
+  )
+)
+
+
+
+library(gt)
+
+volleyball_table <- summary_stats %>%
+  gt() %>%
+
+  # Add title and subtitle
+  tab_header(
+    title = "NCAA Division I Women's Volleyball",
+    subtitle = "Summary Statistics | 2020–2024"
+  ) %>%
+
+  # Rename columns
+  cols_label(
+    Variable = "Measure",
+    Mean = "Mean",
+    SD = "Std. Deviation",
+    Min = "Minimum",
+    Max = "Maximum"
+  ) %>%
+
+  # Format numerical values
+  fmt_number(
+    columns = c(Mean, SD, Min, Max),
+    rows = Variable != "Win percentage",
+    decimals = 2
+  ) %>%
+
+  # Display win percentage as percentages
+  fmt_percent(
+    columns = c(Mean, SD, Min, Max),
+    rows = Variable == "Win percentage",
+    decimals = 1
+  ) %>%
+
+  # Center numerical columns
+  cols_align(
+    align = "center",
+    columns = c(Mean, SD, Min, Max)
+  ) %>%
+
+  # Alternate row shading
+  opt_row_striping() %>%
+
+  # Add source note
+  tab_source_note(
+    source_note = "Source: NCAA Division I Women's Volleyball statistics, 2020–2024."
+  ) %>%
+
+  # Adjust overall appearance
+  tab_options(
+    table.font.size = px(14),
+    heading.title.font.size = px(20),
+    heading.subtitle.font.size = px(14),
+    data_row.padding = px(10),
+    table.width = pct(100)
+  )
+
+volleyball_table
+
+```
+
+```{r}
+
+# Scatterplot: Average Team Height vs. Win Percentage
+
+ggplot(volleyball_clean, aes(x = Avg_Height, y = Win_Pct)) +
+  geom_point(alpha = 0.5, color = "steelblue") +
+  geom_smooth(method = "lm", se = TRUE, color = "darkorange") +
+  labs(
+    title = "Average Team Height vs. Win Percentage",
+    subtitle = "NCAA Division I Women's Volleyball (2020–2024)",
+    x = "Average Team Height (inches)",
+    y = "Win Percentage"
+  ) +
+  scale_y_continuous(labels = scales::percent) +
+  theme_minimal()
+
+```
+
+```{r}
+
+cor(volleyball_clean$Avg_Height, volleyball_clean$Win_Pct)
+
+```
