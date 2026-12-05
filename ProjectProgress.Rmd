@@ -232,25 +232,43 @@ volleyball_table
 ```
 
 ```{r}
-# Calculate correlation
-correlation <- cor(volleyball_clean$Avg_Height,
-                   volleyball_clean$Win_Pct)
+# Test the correlation between average team height and win percentage
+correlation_test <- cor.test(
+  volleyball_clean$Avg_Height,
+  volleyball_clean$Win_Pct
+)
 
-# Scatterplot with correlation coefficient
+correlation_test
+
+# Extract results
+r <- correlation_test$estimate
+p <- correlation_test$p.value
+
+# Create annotation
+plot_label <- paste0(
+  "r = ", round(r, 3),
+  "\np = ", signif(p, 3)
+)
+
+# Scatterplot
 ggplot(volleyball_clean, aes(x = Avg_Height, y = Win_Pct)) +
   geom_point(alpha = 0.5, color = "steelblue") +
-  geom_smooth(method = "lm", color = "darkorange") +
-  annotate("text",
-           x = Inf, y = Inf,
-           label = paste("Correlation =", round(correlation, 3)),
-           hjust = 1.1, vjust = 2,
-           size = 5) +
+  geom_smooth(method = "lm", se = TRUE, color = "darkorange") +
+  annotate(
+    "text",
+    x = Inf, y = Inf,
+    label = plot_label,
+    hjust = 1.1, vjust = 1.5
+  ) +
   labs(
     title = "Average Team Height vs. Win Percentage",
+    subtitle = "NCAA Division I Women's Volleyball (2020–2024)",
     x = "Average Team Height (inches)",
     y = "Win Percentage"
   ) +
   scale_y_continuous(labels = scales::percent) +
   theme_minimal()
+
+round(correlation_test$conf.int, 3)
 
 ```
