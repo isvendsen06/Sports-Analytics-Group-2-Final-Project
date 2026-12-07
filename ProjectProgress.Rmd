@@ -272,3 +272,88 @@ ggplot(volleyball_clean, aes(x = Avg_Height, y = Win_Pct)) +
 round(correlation_test$conf.int, 3)
 
 ```
+
+```{r}
+# Spearman correlation (rank-based)
+# exact = FALSE because there are tied values
+spearman_test <- cor.test(
+  volleyball_clean$Avg_Height,
+  volleyball_clean$Win_Pct,
+  method = "spearman",
+  exact = FALSE
+)
+
+spearman_test
+
+# Side-by-side summary of both correlation tests
+tibble(
+  Test = c("Pearson", "Spearman"),
+  Correlation = c(correlation_test$estimate, spearman_test$estimate),
+  P_Value = c(correlation_test$p.value, spearman_test$p.value)
+)
+```
+
+```{r}
+# Linear mixed-effects models
+# Model 1: win percentage ~ average height + season (fixed) + random intercept
+#          for team, since teams appear in multiple seasons
+# Model 2: same as Model 1 plus strength of schedule.
+# Both models use the same rows (teams with an SOS value) so comparable
+library(lmerTest)
+# lme4 with p-values for the fixed effects
+
+model_data <- volleyball_clean %>%
+  filter(!is.na(SOS))
+
+nrow(model_data)
+
+model_1 <- lmer(Win_Pct ~ Avg_Height + factor(Season) + (1 | Team),
+                data = model_data)
+
+model_2 <- lmer(Win_Pct ~ Avg_Height + SOS + factor(Season) + (1 | Team),
+                data = model_data)
+
+summary(model_1)
+summary(model_2)
+```
+
+```{r}
+# Compare the height coefficient with and without SOS, with 95% confidence intervals
+# Estimate = the change in win percentage (as a proportion) for each additional inch of average team height
+# Association, not a causal effect.
+get_height_effect <- function(model, label) {
+  est <- summary(model)$coefficients["Avg_Height", ]
+  ci <- confint(model, parm = "Avg_Height", method = "Wald")
+  tibble(
+    Model = label,
+    Estimate = est["Estimate"],
+    CI_Low = ci[1, 1],
+    CI_High = ci[1, 2],
+    P_Value = est["Pr(>|t|)"]
+  )
+}
+
+height_effects <- bind_rows(
+  get_height_effect(model_1, "Height + Season + (1|Team)"),
+  get_height_effect(model_2, "Height + SOS + Season + (1|Team)")
+)
+
+height_effects
+```
+
+```{r}
+# Check of model assumptions (residuals vs. fitted values for Model 2)
+ggplot(
+  tibble(Fitted = fitted(model_2), Residual = resid(model_2)),
+  aes(x = Fitted, y = Residual)
+) +
+  geom_point(alpha = 0.4, color = "steelblue") +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "darkorange") +
+  labs(
+    title = "Residuals vs. Fitted Values (Model 2)",
+    x = "Fitted Win Percentage",
+    y = "Residual"
+  ) +
+  theme_minimal()
+```
+
